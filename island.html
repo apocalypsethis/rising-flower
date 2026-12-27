@@ -1,0 +1,146 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>贝壳岛</title>
+<style>
+*{touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#108fad;font:bold 16px system-ui;color:#164c55}
+canvas{position:absolute;width:100%;height:100%}
+header,nav,aside{position:fixed;display:flex;align-items:center;gap:6px}
+header,nav,button,aside{background:#fff9e7;border-radius:24px;box-shadow:0 4px 0 #164c5538,0 6px 16px #164c5526}
+header{left:12px;top:12px;padding:11px 16px;font-size:20px}aside{right:12px;top:12px;padding:4px}
+button{border:none;color:inherit;font:bold 15px system-ui;background:transparent;box-shadow:none;min-width:49px;padding:6px;cursor:pointer}
+aside button{font-size:25px}
+nav{bottom:12px;padding:7px;left:50%;transform:translateX(-50%);gap:2px}
+nav button{width:clamp(46px,12vw,86px);min-width:0;border-radius:18px}
+b{display:block;font:32px system-ui}
+.on{background:#ffbd57;box-shadow:inset 0 -4px #eb933c;transform:translateY(-4px)}
+button:active{transform:scale(.92)}
+#tip{position:fixed;bottom:112px;left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:30px;background:#104956dc;color:white;padding:9px 18px;pointer-events:none;transition:.4s}
+@media(max-width:530px){header{font-size:15px;padding:12px 8px}aside button{min-width:36px;font-size:20px}nav button{width:13vw;font-size:13px}b{font-size:26px}}
+</style>
+<canvas></canvas><header>🐚 贝壳岛 <span></span></header><aside><button id=sound aria-label=海浪声>🔇</button><button id=undo aria-label=撤销>↶</button><button id=reset aria-label=重新开始>⟳</button><button id=full aria-label=全屏>⛶</button></aside><nav></nav><div id=tip></div>
+<script>
+const c=document.querySelector('canvas'),g=c.getContext('2d'),bg=document.createElement('canvas'),ctx=bg.getContext('2d'),S=Math.sin,C=Math.cos,R=Math.random
+let W,H,w,h,n,z,wet,q,img,scale,items,count,stack=[],mode=0,last,active,timer,armed=0
+function say(s){tip.textContent=s;tip.style.opacity=1;clearTimeout(timer);timer=setTimeout(()=>tip.style.opacity=0,3000)}
+let labels=['挖河','堆沙','城堡','椰树','小贝','小船','擦除']
+let icons=['⛏️','🪣','🏰','🌴','🐚','⛵','🧽']
+let hints=['从海边往岛里划，让海水流进来','划一划堆沙山，也能填平小河','点沙滩建城堡，再点一次加高','点沙滩种椰树','点沙滩摆上彩色小贝壳','点海面或小河放小船','划过想拿走的东西']
+let nav=document.querySelector('nav')
+labels.forEach((a,i)=>{let b=document.createElement('button');b.innerHTML='<b>'+icons[i]+'</b>'+a;b.onclick=()=>{mode=i;for(let e of nav.children)e.className=e===b?'on':'';say(hints[i])};nav.append(b)})
+nav.firstChild.click()
+function fresh(){
+items=[];count=0
+for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
+let a=(x/w-.5)/.39,b=(y/h-.46)/.35,d=Math.hypot(a,b)+.053*S(a*7+b*4)+.043*C(b*10-a*3)+.024*S(a*15+b*7)
+z[i]=Math.min(7,(1-d)*35)+.48*S(x/11)*C(y/8)+.25*S(x/4+y/7)
+}
+for(let [x,y,k] of [[.5,.48,2],[.29,.37,3],[.33,.4,3],[.73,.55,3],[.1,.56,5],[.22,.52,4],[.44,.68,4],[.68,.31,4],[.6,.59,4],[.38,.28,4],[.79,.44,4]])items.push({x,y,k,l:1,r:R()})
+paint()
+}
+function resize(){
+let old=z,ow=w,oh=h
+W=innerWidth;H=innerHeight;scale=Math.min(1.7,devicePixelRatio);c.width=W*scale;c.height=H*scale;g.setTransform(scale,0,0,scale,0,0)
+w=bg.width=Math.round(W*.66);h=bg.height=Math.round(H*.66);n=w*h;z=new Float32Array(n);wet=new Uint8Array(n);q=new Int32Array(n);img=ctx.createImageData(w,h)
+if(!old)return fresh()
+function fit(a){return z.map((_,i)=>a[Math.floor((i%w)*ow/w)+ow*Math.floor(Math.floor(i/w)*oh/h)])}
+z=fit(old);for(let a of stack)a[0]=fit(a[0]);paint()
+}
+function paint(){
+wet.fill(0);let end=0
+function add(i){if(z[i]<=0&&!wet[i]){wet[i]=1;q[end++]=i}}
+for(let i=0;i<n;i++)if(i<w||i>=n-w||i%w===0||i%w===w-1)add(i)
+for(let j=0;j<end;j++){let i=q[j];if(i%w)add(i-1);if(i%w<w-1)add(i+1);add(i+w);add(i-w)}
+let p=img.data
+for(let i=0;i<n;i++){
+let x=i%w,y=i/w|0,v=z[i],grain=((Math.imul(i^(i>>>7),1597334677)>>>16)&255)/255-.5
+let light=Math.max(-65,Math.min(42,((z[i+1]-z[i-1])*.6+z[i+w]-z[i-w])*19))||0
+let r,b,a
+if(wet[i]){
+let d=Math.min(1,-v/13),f=grain*7+4*S(y*.64+S(x*.12+y*.17))+4*C(x*.07+y*.19)
+r=12+91*(1-d)**3;a=218-82*d;b=209-30*d
+if(v> -1.2||!wet[i+1]||!wet[i-w]||!wet[i-1]||!wet[i+w]){r=208;a=252;b=237}
+light=f
+}else{
+let d=Math.min(1,Math.max(0,(6-v)/10))
+r=251-64*d;a=219-92*d;b=152-75*d;light+=grain*19+Math.min(18,v)+2*S(x*.19+y*.42)
+}
+p[i*4]=r+light;p[i*4+1]=a+light;p[i*4+2]=b+light;p[i*4+3]=255
+}
+ctx.putImageData(img,0,0);document.querySelector('span').textContent=' × '+count
+}
+function index(x,y){return Math.floor(y*h)*w+Math.floor(x*w)}
+function oval(x,y,a,b,color){g.fillStyle=color;g.beginPath();g.ellipse(x,y,a,b,0,0,7);g.fill()}
+function box(x,y,a,b,color){g.fillStyle=color;g.fillRect(x,y,a,b)}
+function castle(t,l){
+function tower(x,y,h){
+let m=g.createLinearGradient(x-13,0,x+13,0);['#ffd68a','#edac58','#bd6938'].forEach((a,i)=>m.addColorStop(i/2,a))
+box(x-13,y-h,26,h,m);oval(x,y,13,4,m);oval(x,y-h,13,5,'#ffe3a1')
+for(let j=-1;j<=1;j++)box(x+j*10-3,y-h-6,6,8,'#ffcc75')
+oval(x,y-h+10,3,5,'#894526')
+}
+let y=-33-l*12
+box(-1,y-28,3,30,'#954721');g.fillStyle='#fa5044';g.beginPath();g.moveTo(1,y-28);g.lineTo(24,y-21+3*S(t*3));g.lineTo(1,y-14);g.fill()
+tower(0,-4,-y-4);box(-25,-20,50,28,'#df9248');box(-25,-22,50,5,'#ffcf77');tower(-24,7,30);tower(24,7,30);oval(0,3,7,10,'#824322');box(-7,3,14,7,'#824322')
+}
+let frame=0
+function draw(ms){
+requestAnimationFrame(draw);if(ms-frame<32)return;frame=ms
+let t=ms/1000;g.drawImage(bg,0,0,W,H)
+for(let i=1;i<420;i++){
+let x=(i*.618034)%1,y=(i*.31721)%1
+if(wet[index(x,y)])oval(x*W+3*S(t+i),y*H,2+4*(1+S(i+t*2)),.9,'#ffffff70')
+else if(i%3===0)oval(x*W,y*H,1.6,.9,'#b667394f')
+}
+for(let o of items){
+let {x,y,k,l,r}=o;g.save();g.translate(x*W,y*H);let a=Math.min(1.45,Math.max(.68,Math.min(W,H)/650));g.scale(a,a)
+if(k==5)g.translate(0,3*S(t*2+r))
+oval(4,6,k==2?40:k==4?13:22,k==2?10:5,'#67391738')
+if(k==2)castle(t,l)
+else{g.fillStyle='#143e49';g.textAlign='center';g.font=(k==4?27:k==3?66:45)+'px sans-serif';g.rotate(k==4?r*2-1:.06*S(t+r));g.fillText(k==4?['🐚','⭐','🐚'][Math.floor(r*3)]:icons[k],0,k==4?8:5)}
+g.restore()
+}
+}
+function save(){stack.push([z.slice(),structuredClone(items),count]);if(stack.length>15)stack.shift()}
+function use(X,Y,first){
+let x=X/W,y=Y/H,i=index(x,y),near=o=>Math.hypot((o.x-x)*W,(o.y-y)*H)<32
+if(mode==6){items=items.filter(o=>!near(o));return}
+if(first){
+let shell=items.find(o=>o.k==4&&near(o))
+if(shell&&mode!==4){items.splice(items.indexOf(shell),1);count++;say('捡到宝贝啦！🐚 × '+count);return}
+}
+if(mode>=2){
+if(!first)return
+if(Boolean(wet[i])!==(mode===5))return say(mode===5?'小船要放在水里哦':'试试放在沙滩上')
+let o=items.find(near)
+if(o&&mode===2&&o.k===2)o.l=Math.min(4,o.l+1)
+else if(!o){items.push({x,y,k:mode,l:1,r:R()});items.sort((a,b)=>a.y-b.y)}
+return
+}
+let rad=mode?22:17
+for(let b=Math.max(0,Math.floor(y*h-rad));b<Math.min(h,y*h+rad);b++)
+for(let a=Math.max(0,Math.floor(x*w-rad));a<Math.min(w,x*w+rad);a++){
+let j=b*w+a,d=Math.hypot(a-x*w,b-y*h)/rad
+if(d<1)z[j]=mode?Math.max(z[j],(first?21:15)-33*d*d):Math.min(z[j],-6+16*d*d*d)
+}
+}
+function stroke(e,first){
+let x=e.clientX,y=e.clientY,dx=x-last[0],dy=y-last[1],steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/9))
+for(let j=1;j<=steps;j++)use(last[0]+dx*j/steps,last[1]+dy*j/steps,first)
+last=[x,y];paint();items=items.filter(o=>Boolean(wet[index(o.x,o.y)])===(o.k===5))
+}
+c.onpointerdown=e=>{if(active!=null)return;active=e.pointerId;c.setPointerCapture(active);save();last=[e.clientX,e.clientY];stroke(e,true)}
+c.onpointermove=e=>{if(e.pointerId===active&&(mode<2||mode===6))stroke(e,false)}
+c.onlostpointercapture=e=>{if(e.pointerId===active)active=null}
+undo.onclick=()=>{if(stack.length){[z,items,count]=stack.pop();paint()}else say('还没有可以撤销的动作')}
+reset.onclick=()=>{if(Date.now()<armed){save();fresh();armed=0;say('新小岛来啦')}else{armed=Date.now()+3000;say('再点一次重新开始')}}
+full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
+let audio
+sound.onclick=async()=>{
+if(!audio){
+audio=new AudioContext();let len=audio.sampleRate*6,buf=audio.createBuffer(1,len,audio.sampleRate),data=buf.getChannelData(0),v=0
+for(let i=0;i<len;i++){v=.96*v+.04*(R()-.5);data[i]=v*(.45+.3*S(i/len*6.283))}
+let src=audio.createBufferSource();src.buffer=buf;src.loop=true;src.connect(audio.destination);src.start();await audio.resume()
+}else if(audio.state==='running')await audio.suspend();else await audio.resume()
+sound.textContent=audio.state==='running'?'🔊':'🔇'
+}
+onresize=resize;resize();requestAnimationFrame(draw)
+</script></html>
