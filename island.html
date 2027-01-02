@@ -1,4 +1,123 @@
 <!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>贝壳岛</title>
+<!-- RIO ISLAND LOCK v1 -->
+<style>
+html.rio-island-starting body{visibility:hidden!important}
+#rio-island-badge,#rio-island-warning,#rio-island-lock{position:fixed!important;font-family:system-ui,sans-serif!important;box-sizing:border-box!important;z-index:2147483646!important}
+#rio-island-badge{top:70px!important;right:10px!important;background:#14223a!important;color:#fff!important;border-radius:12px!important;padding:6px 12px!important;font-size:17px!important;font-variant-numeric:tabular-nums!important;pointer-events:none!important}
+#rio-island-warning{top:112px!important;left:50%!important;transform:translateX(-50%)!important;text-align:center!important;background:#ffdc64!important;color:#231703!important;font-size:clamp(16px,4vw,26px)!important;font-weight:800!important;padding:10px 18px!important;border-radius:14px!important;max-width:90vw!important;pointer-events:none!important}
+#rio-island-lock{inset:0!important;display:grid!important;place-items:center!important;background:#15283c!important;color:#fff!important;z-index:2147483647!important;padding:16px!important;overflow:auto!important;touch-action:auto!important}
+#rio-island-box{width:min(100%,420px)!important;background:#243b54!important;padding:22px!important;border-radius:18px!important;text-align:center!important;touch-action:auto!important}
+#rio-island-lock input,#rio-island-lock button{display:block!important;width:100%!important;padding:12px!important;margin:12px 0!important;box-sizing:border-box!important;border-radius:8px!important;font-size:18px!important;touch-action:auto!important;user-select:text!important;-webkit-user-select:text!important}
+#rio-island-lock input{background:white!important;color:#14223a!important}
+#rio-island-lock button{background:#ffdc64!important;color:#231703!important;border:0!important;box-shadow:none!important;font-weight:700!important}
+#rio-island-lock[hidden],#rio-island-warning[hidden]{display:none!important}
+</style>
+<script>
+(() => {
+  'use strict';
+  const origin=location.origin, KEY='rio-entertainment-until-v1', AUTH_KEY='rio-island-authorized-until-v1', WINDOW=600000;
+  const section=({'https://eason.readx.xyz':'eason','https://rising.readx.xyz':'rising'})[origin];
+  const endpoint=section?'https://works.readx.xyz/'+section+'/__unlock__':null;
+  let locked=true,ui=null, warned=0, pending=false;
+  const savedInert=new Map();
+  function deadline(){
+    try{const n=Number(localStorage.getItem(KEY));return Number.isFinite(n)&&n>Date.now()&&n<=Date.now()+WINDOW?n:0;}catch(_){return 0;}
+  }
+  function authorized(d){
+    try{return !!d&&Number(sessionStorage.getItem(AUTH_KEY))===d;}catch(_){return false;}
+  }
+  function create(tag,id,text){
+    const e=document.createElement(tag);e.id=id;if(text)e.textContent=text;return e;
+  }
+  function disable(){
+    if(!ui)return;
+    for(const el of document.body.children){
+      if(el===ui.overlay||el===ui.badge||el===ui.warning)continue;
+      if(!savedInert.has(el))savedInert.set(el,el.inert);
+      el.inert=true;
+    }
+  }
+  function applyLock(){
+    const was=locked;locked=true;
+    if(!ui)return;
+    ui.overlay.hidden=false;ui.warning.hidden=true;ui.badge.textContent='00:00';
+    document.documentElement.classList.add('rio-island-locked');disable();
+    if(!was){
+      window.dispatchEvent(new Event('rio-island-locked'));
+      if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    }
+  }
+  const lockState={isLocked:()=>locked||!authorized(deadline())};
+  Object.defineProperty(window,'__rioIslandLock',{value:lockState,writable:false,configurable:false});
+  // Before original game code installs listeners: stop input outside the lock,
+  // including pointer-captured touches. Keep the modal input and keyboard functional.
+  for(const type of ['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','touchend','click','dblclick','wheel','keydown','keyup']){
+    window.addEventListener(type,e=>{
+      if(e.isTrusted && lockState.isLocked() && (!ui||!ui.overlay.contains(e.target))){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },{capture:true,passive:false});
+  }
+  function refresh(){
+    if(!ui)return;
+    const d=deadline();
+    if(!authorized(d)){applyLock();return;}
+    if(locked){
+      locked=false;
+      for(const [el,previous] of savedInert)el.inert=previous;
+      savedInert.clear();ui.overlay.hidden=true;
+      document.documentElement.classList.remove('rio-island-locked');
+    }
+    const left=d-Date.now(),sec=Math.ceil(left/1000);
+    ui.badge.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+    if(left<=30000&&warned!==d){warned=d;ui.warning.hidden=false;}
+    if(left>30000)ui.warning.hidden=true;
+  }
+  function start(){
+    if(ui||!document.body)return;
+    const badge=create('div','rio-island-badge','00:00'),warning=create('div','rio-island-warning','娱乐时间结束快点去学习');
+    warning.hidden=true;warning.setAttribute('role','alert');
+    const overlay=create('div','rio-island-lock');overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
+    const box=create('div','rio-island-box'),header=create('h2','rio-island-title','娱乐时间锁');
+    const form=document.createElement('form'),label=create('label','rio-island-label','请输入家长密码');
+    label.htmlFor='rio-island-password';
+    const input=create('input','rio-island-password');input.type='password';input.inputMode='numeric';input.autocomplete='off';input.maxLength=256;input.required=true;
+    const unlock=create('button','rio-island-unlock','解锁');unlock.type='submit';
+    const msg=create('p','rio-island-message');msg.setAttribute('role','status');
+    form.append(label,input,unlock,msg);box.append(header,form);overlay.append(box);document.body.append(badge,warning,overlay);
+    ui={badge,warning,overlay,input,unlock,msg};
+    form.addEventListener('submit',async evt=>{
+      evt.preventDefault();
+      if(pending)return;
+      if(!endpoint){msg.textContent='站点不受支持，请从原站打开';return;}
+      const password=input.value;input.value='';pending=true;unlock.disabled=true;msg.textContent='正在验证…';
+      const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),10000);
+      try{
+        const r=await fetch(endpoint,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({password}),signal:ctrl.signal});
+        if(r.status===403){msg.textContent='密码错误，请重试';return;}
+        if(!r.ok){msg.textContent='服务异常，请稍后重试';return;}
+        const data=await r.json();if(data.duration_ms!==WINDOW||data.ok!==true)throw Error('invalid reply');
+        // A new tab must verify but cannot extend an existing origin window.
+        // Reload/within-tab navigation reuse the existing verified window.
+        const existing=deadline(),d=existing||Date.now()+WINDOW;
+        try{if(!existing)localStorage.setItem(KEY,String(d));sessionStorage.setItem(AUTH_KEY,String(d));}
+        catch(_){msg.textContent='浏览器存储不可用，保持锁定';return;}
+        msg.textContent='';warned=0;refresh();
+      }catch(_){msg.textContent='网络异常，请重试';}
+      finally{clearTimeout(timeout);pending=false;unlock.disabled=false;}
+    });
+    document.addEventListener('focusin',evt=>{if(lockState.isLocked()&&!overlay.contains(evt.target))input.focus();},true);
+    window.addEventListener('storage',evt=>{if(evt.key===KEY||evt.key===null)refresh();});
+    window.addEventListener('pageshow',refresh);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
+    new MutationObserver(()=>{if(locked)disable();}).observe(document.body,{childList:true,subtree:false});
+    refresh();document.documentElement.classList.remove('rio-island-starting');setInterval(refresh,250);
+  }
+  document.documentElement.classList.add('rio-island-starting');
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
+</script>
+<!-- END RIO ISLAND LOCK v1 -->
+
 <style>
 *{touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#108fad;font:bold 16px system-ui;color:#164c55}
@@ -83,7 +202,7 @@ tower(0,-4,-y-4);box(-25,-20,50,28,'#df9248');box(-25,-22,50,5,'#ffcf77');tower(
 }
 let frame=0
 function draw(ms){
-requestAnimationFrame(draw);if(ms-frame<32)return;frame=ms
+requestAnimationFrame(draw);/*RIO_LOCK_PAUSE*/if(window.__rioIslandLock.isLocked())return;if(ms-frame<32)return;frame=ms
 let t=ms/1000;g.drawImage(bg,0,0,W,H)
 for(let i=1;i<420;i++){
 let x=(i*.618034)%1,y=(i*.31721)%1
@@ -142,5 +261,6 @@ let src=audio.createBufferSource();src.buffer=buf;src.loop=true;src.connect(audi
 }else if(audio.state==='running')await audio.suspend();else await audio.resume()
 sound.textContent=audio.state==='running'?'🔊':'🔇'
 }
+/*RIO_LOCK_EVENT*/window.addEventListener('rio-island-locked',()=>{let id=active;active=null;if(id!=null&&c.hasPointerCapture(id))c.releasePointerCapture(id);if(audio&&audio.state==='running'){audio.suspend().catch(()=>{});sound.textContent='🔇'}})
 onresize=resize;resize();requestAnimationFrame(draw)
 </script></html>
